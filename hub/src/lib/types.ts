@@ -289,6 +289,37 @@ export interface BackupItem {
   status: Severity;
 }
 
+/** One Supabase project watched by the keep-alive script (collector 1.3.0+, payload `blocks.supabase_projects`). */
+export interface SupabaseProject {
+  name: string;
+  kind: "cloud" | "self-hosted";
+  /** What the keep-alive saw on its last run. */
+  state: "ok" | "paused" | "error";
+  /** `unknown` when the keep-alive has not run for over 13 hours. */
+  status: Severity;
+  /** Keep-alive rows written in the last 7 days (null when unreachable). */
+  pings_7d: number | null;
+  /** Public API reachable with the project's publishable key; `off` = no key saved. */
+  api: "ok" | "fail" | "off";
+  last_backup_at: string | null;
+  last_backup_mb: number | null;
+  backup_status: Severity;
+  backups: number | null;
+}
+
+export interface SupabaseBlock {
+  checked_at: string | null;
+  stale: boolean;
+  projects: SupabaseProject[];
+}
+
+/** Supabase page: every server that runs the keep-alive, with its projects. */
+export interface SupabaseSnapshot {
+  generatedAt: string;
+  sample: boolean;
+  servers: { hostname: string; client: string; reportAt: string | null; block: SupabaseBlock }[];
+}
+
 export interface DetailBlocks {
   containers?: ContainersBlock;
   n8n?: { instances: N8nInstance[] };
@@ -299,6 +330,7 @@ export interface DetailBlocks {
   domains?: DomainItem[];
   security?: SecurityBlock;
   backups?: BackupItem[];
+  supabase_projects?: SupabaseBlock;
 }
 
 /** The latest payload v1 for one server, as the hub stores it. */

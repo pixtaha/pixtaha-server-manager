@@ -38,7 +38,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-VERSION = "1.2.3"
+VERSION = "1.3.0"
 SCHEMA = "1.0"
 
 CONFIG_FILE = os.environ.get("PIXTAHA_CONFIG", "/etc/pixtaha-collector/config.env")
@@ -939,6 +939,51 @@ def scan_backups(cfg):
     return blocks, files
 
 
+
+# --------------------------------------------------------------------------- supabase projects (keep-alive)
+
+SB_STATUS_FILE = "/opt/supabase-backups/status.json"
+SB_NAME = re.compile(r"^[a-z0-9_-]{1,64}$")
+SB_STATUS_SEV = {"ok": "healthy", "paused": "critical", "error": "warning"}
+SB_KEEPALIVE_STALE_H = 13   # the keep-alive runs every 6 h; two missed runs = stale
+
+
+def load_supabase_status(cfg):
+    """Reads the status file written by the Supabase keep-alive script (names and states only, no secrets).
+    Returns None when the server has no keep-alive. Unknown fields are dropped, values are allowlisted."""
+    path = cfg.get("PIXTAHA_SUPABASE_STATUS") or SB_STATUS_FILE
+    try:
+        if os.path.getsize(path) > 256 * 1024:
+            return None
+        raw = json.loads(read(path, "") or "null")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or raw.get("schema") != 1 or not isinstance(raw.get("projects"), list):
+        return None
+    checked = parse_iso(raw.get("checked_at")) if isinstance(raw.get("checked_at"), str) else None
+    stale = checked is None or (now_utc() - checked).total_seconds() > SB_KEEPALIVE_STALE_H * 3600
+    projects = []
+    for x in raw["projects"][:200]:
+        if not isinstance(x, dict) or not SB_NAME.match(str(x.get("name", ""))):
+            continue
+        state = x.get("status") if x.get("status") in SB_STATUS_SEV else "error"
+        last = parse_iso(x["last_backup_at"]) if isinstance(x.get("last_backup_at"), str) else None
+        num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        projects.append({
+            "name": x["name"],
+            "kind": x.get("kind") if x.get("kind") in ("cloud", "self-hosted") else "cloud",
+            "state": state,
+            "status": "unknown" if stale else SB_STATUS_SEV[state],
+            "pings_7d": num(x.get("pings")),
+            "api": x.get("api") if x.get("api") in ("ok", "fail", "off") else "off",
+            "last_backup_at": iso(last) if last else None,
+            "last_backup_mb": num(x.get("last_backup_mb")),
+            "backup_status": backup_sev(last),
+            "backups": num(x.get("backups")),
+        })
+    return {"checked_at": iso(checked) if checked else None, "stale": stale, "projects": sorted(projects, key=lambda p: p["name"])}
+
+
 # --------------------------------------------------------------------------- systemd, cron, listeners
 
 def systemd_show(unit, props):
@@ -1336,7 +1381,7 @@ def build_domains(containers, expected_ips):
 
 # --------------------------------------------------------------------------- attention + changes
 
-def build_attention(kpis, mem, disk, cont_items, cont_block, n8n_insts, dbs, domains, sec, backups, scripts, new_ports, fw_active):
+def build_attention(kpis, mem, disk, cont_items, cont_block, n8n_insts, dbs, domains, sec, backups, scripts, new_ports, fw_active, sb=None):
     att = []
 
     def add(check, sev, title, impact, action, key=None):
@@ -1463,6 +1508,28 @@ def build_attention(kpis, mem, disk, cont_items, cont_block, n8n_insts, dbs, dom
         add("scripts.failed", "critical" if any("backup" in n for n in failed_jobs) else "warning",
             "Scheduled job failed: %s" % names(failed_jobs), "Its last run did not succeed.", "Check its logs.")
 
+    # supabase projects (keep-alive status file)
+    if sb is not None:
+        ps = sb["projects"]
+        if sb["stale"]:
+            add("supabase.keepalive", "warning", "Supabase keep-alive has not run for over %d hours" % SB_KEEPALIVE_STALE_H,
+                "Free projects may be paused for inactivity.", "Check the keep-alive cron job.", key="supabase.keepalive_stale")
+        else:
+            paused = [p["name"] for p in ps if p["state"] == "paused"]
+            errors = [p["name"] for p in ps if p["state"] == "error"]
+            if paused:
+                add("supabase.paused", "critical", "Supabase %s paused: %s" % ("projects" if len(paused) > 1 else "project", names(paused)),
+                    "Apps using %s are down." % ("them" if len(paused) > 1 else "it"), "Resume from the Supabase dashboard.", key="supabase.paused")
+            if errors:
+                add("supabase.error", "warning", "Supabase keep-alive cannot reach: %s" % names(errors),
+                    "Keep-alive and backups do not run for %s." % ("them" if len(errors) > 1 else "it"),
+                    "Check the password or the project state.", key="supabase.error")
+        old_b = [p["name"] for p in ps if p["backup_status"] in ("warning", "critical")]
+        if old_b:
+            sev = "critical" if any(p["backup_status"] == "critical" for p in ps if p["name"] in old_b) else "warning"
+            add("supabase.backup", sev, "Supabase backup out of date: %s" % names(old_b, 3),
+                "A restore would lose the changes since the last copy.", "Check the daily backup job.", key="supabase.backup_stale")
+
     att.sort(key=lambda a: SEV_RANK.get(a["severity"], 9))
     return att
 
@@ -1561,7 +1628,8 @@ def build_report(cfg, end=None):
     boot_at = iso(end - dt.timedelta(seconds=up)) if up else None
     snap = snapshot(cont_items, sec["public_ports"], boot_at)
     changes, new_ports = diff_changes(state.get("snapshot"), snap, iso(end))
-    att = build_attention(kpis, mem, disk, cont_items, cont_block, n8n_insts, dbs, domains, sec, backups, scripts, new_ports, fw)
+    sb = load_supabase_status(cfg)
+    att = build_attention(kpis, mem, disk, cont_items, cont_block, n8n_insts, dbs, domains, sec, backups, scripts, new_ports, fw, sb)
     sevs = [a["severity"] for a in att]
     overall = worst(sevs) if sevs else "healthy"
     if overall in ("info", "unknown"):
@@ -1583,6 +1651,8 @@ def build_report(cfg, end=None):
         blocks["domains"] = domains
     if backups:
         blocks["backups"] = backups
+    if sb is not None:
+        blocks["supabase_projects"] = sb
     payload = {
         "schema_version": SCHEMA,
         "report": {
@@ -1786,6 +1856,13 @@ def alert_conditions(cfg, sample, cs, st, now):
         for u in units:
             if u not in base:
                 add("unit.failed:" + u, "Service %s failed" % u, "systemd unit %s is in failed state." % u)
+
+    sb = load_supabase_status(cfg)
+    if sb is not None and not sb["stale"]:
+        for p in sb["projects"]:
+            if p["state"] == "paused":
+                add("supabase.paused:" + p["name"], "Supabase project %s is paused" % p["name"],
+                    "The keep-alive could not reach it at %s. Resume it from the Supabase dashboard." % sb["checked_at"])
 
     cur.update(domain_conditions(cfg, cs, st, now))
     return cur

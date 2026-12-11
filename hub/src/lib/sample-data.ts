@@ -18,6 +18,8 @@ import type {
   ServiceItem,
   Severity,
   FleetSnapshot,
+  SupabaseProject,
+  SupabaseSnapshot,
 } from "./types";
 
 /**
@@ -700,5 +702,38 @@ export const SAMPLE_ALERTS: AlertsSnapshot = {
     alert({ check_id: "containers.restarts", severity: "warning", hostname: "facility-ops", detail: "n8n-worker-2 · 4 restarts", first_seen_at: cairo(30, "16:40", 10), occurrences: 2, state: "resolved", resolved_at: cairo(31, "09:00", 10) }),
     alert({ check_id: "host.disk", severity: "warning", hostname: "greenleaf-ml", detail: "82% used · old model checkpoints", first_seen_at: cairo(27, "09:00", 10), occurrences: 3, state: "resolved", resolved_at: cairo(30, "12:05", 10) }),
     alert({ check_id: "backups.age", severity: "warning", hostname: "cairo-print-shop", detail: "Last backup 3 days old", first_seen_at: cairo(1, "09:00"), occurrences: 2, state: "resolved", resolved_at: cairo(2, "09:00") }),
+  ],
+};
+
+/* ------------------------------------------------------------------ */
+/* Supabase keep-alive (fictional projects)                            */
+/* ------------------------------------------------------------------ */
+
+const sb = (v: Partial<SupabaseProject> & { name: string }): SupabaseProject => ({
+  kind: "cloud", state: "ok", status: "healthy", pings_7d: 26, api: "ok",
+  last_backup_at: ago(5 * 3600), last_backup_mb: 1.4, backup_status: "healthy", backups: 14, ...v,
+});
+
+export const SAMPLE_SUPABASE: SupabaseSnapshot = {
+  generatedAt: new Date(NOW).toISOString(),
+  sample: true,
+  servers: [
+    {
+      hostname: "core-01",
+      client: "Pixtaha",
+      reportAt: ago(240),
+      block: {
+        checked_at: ago(2 * 3600),
+        stale: false,
+        projects: [
+          sb({ name: "lens-studio-shop", last_backup_mb: 10.8 }),
+          sb({ name: "nilehub-ops", api: "off" }),
+          sb({ name: "redsea-bookings", state: "paused", status: "critical", pings_7d: null, api: "off", last_backup_at: ago(9 * 86400), backup_status: "critical", backups: 3 }),
+          sb({ name: "dentaplus-portal", state: "error", status: "warning", pings_7d: null, api: "fail", last_backup_at: ago(3 * 86400), backup_status: "warning" }),
+          sb({ name: "souq-sahel-store", pings_7d: 4, last_backup_at: ago(60 * 3600), backup_status: "warning" }),
+          sb({ name: "core-selfhosted", kind: "self-hosted", api: "off", last_backup_mb: 0.1 }),
+        ],
+      },
+    },
   ],
 };

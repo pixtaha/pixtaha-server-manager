@@ -1,9 +1,9 @@
 import "server-only";
 import { connection } from "next/server";
 import { requireViewer, viewer } from "./auth/server";
-import { liveAccept, liveAlerts, liveConfigured, liveFleet, liveNowFleet, liveNowServer, liveRecheck, liveReport, liveReports, liveServer } from "./live";
-import { SAMPLE_ALERTS, SAMPLE_DETAILS, SAMPLE_FLEET } from "./sample-data";
-import type { AlertsSnapshot, FleetSnapshot, LiveState, ReportListItem, ServerDetail } from "./types";
+import { liveAccept, liveAlerts, liveConfigured, liveFleet, liveNowFleet, liveNowServer, liveRecheck, liveReport, liveReports, liveServer, liveSupabase } from "./live";
+import { SAMPLE_ALERTS, SAMPLE_DETAILS, SAMPLE_FLEET, SAMPLE_SUPABASE } from "./sample-data";
+import type { AlertsSnapshot, FleetSnapshot, LiveState, ReportListItem, ServerDetail, SupabaseSnapshot } from "./types";
 
 /**
  * Data access for the hub. With SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY set, it reads the
@@ -57,6 +57,13 @@ export async function getAlerts(): Promise<AlertsSnapshot> {
   await requireViewer();
   await connection();
   return liveConfigured() ? liveAlerts() : SAMPLE_ALERTS;
+}
+
+/** Supabase projects watched by the keep-alive script on each server (collector 1.3.0+). */
+export async function getSupabase(): Promise<SupabaseSnapshot> {
+  await requireViewer();
+  await connection();
+  return liveConfigured() ? liveSupabase() : SAMPLE_SUPABASE;
 }
 
 /** Every stored report, newest first. Sample mode lists the fictional servers' latest reports. */

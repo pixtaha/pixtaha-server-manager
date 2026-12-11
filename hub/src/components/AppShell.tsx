@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, LayoutGrid, LogOut, Mail, Menu, Plus, X } from "lucide-react";
+import { Bell, Database, LayoutGrid, LogOut, Mail, Menu, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import { Wordmark } from "./Wordmark";
 const NAV = [
   { href: "/", label: "Fleet", icon: LayoutGrid, match: (p: string) => p === "/" || p.startsWith("/servers/") },
   { href: "/alerts", label: "Alerts", icon: Bell, match: (p: string) => p.startsWith("/alerts") },
+  { href: "/supabase", label: "Supabase", icon: Database, match: (p: string) => p.startsWith("/supabase") },
   { href: "/add", label: "Add server", icon: Plus, match: (p: string) => p.startsWith("/add") },
   { href: "/reports", label: "Daily reports", icon: Mail, match: (p: string) => p.startsWith("/reports") },
 ];

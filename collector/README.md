@@ -79,6 +79,7 @@ bash /opt/pixtaha-collector/uninstall.sh      # remove (add --purge to delete co
 | `PIXTAHA_HOSTNAME` | override the reported hostname |
 | `PIXTAHA_ALERT_URL` | alert / heartbeat webhook (default derived from `PIXTAHA_WEBHOOK_URL`) |
 | `PIXTAHA_ALERT_DOMAINS` | `off` to skip the 15-minute domain check in alerts |
+| `PIXTAHA_SUPABASE_STATUS` | Supabase keep-alive status file (default `/opt/supabase-backups/status.json`; absent = no Supabase block) |
 | `PIXTAHA_LIVE_URL` / `PIXTAHA_LIVE_KEY` | Supabase URL and anon key for the live dashboard (set by `--live-url`) |
 | `PIXTAHA_LIVE_INTERVAL` | live push interval in seconds (default 5, 2-60) |
 | `PIXTAHA_BACKUP_IGNORE` | comma-separated backup folders to leave out (retired) |

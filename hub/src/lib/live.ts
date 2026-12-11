@@ -1,6 +1,6 @@
 import "server-only";
 import { CHECKS, checkFor } from "./checks";
-import type { AlertItem, AlertsSnapshot, Env, FleetSnapshot, LiveSnapshot, LiveState, ReportListItem, ServerDetail, ServerSummary, Severity, Status } from "./types";
+import type { AlertItem, AlertsSnapshot, Env, FleetSnapshot, SupabaseBlock, SupabaseSnapshot, LiveSnapshot, LiveState, ReportListItem, ServerDetail, ServerSummary, Severity, Status } from "./types";
 
 /**
  * Live data from the self-hosted Supabase (schema server_manager), read server-side through the
@@ -204,6 +204,19 @@ function summarize(row: FleetRow, now: number): ServerSummary {
     lastReportAt: row.last_report_at,
     live: Boolean(lv),
   };
+}
+
+/** Supabase keep-alive blocks from every server's newest report (servers without one are skipped). */
+export async function liveSupabase(): Promise<SupabaseSnapshot> {
+  const rows = await rpc<FleetRow[]>("sm_fleet");
+  const servers = rows
+    .map((r) => {
+      const b = (r.payload?.blocks as { supabase_projects?: SupabaseBlock } | undefined)?.supabase_projects;
+      if (!b || !Array.isArray(b.projects)) return null;
+      return { hostname: r.hostname, client: r.client, reportAt: r.payload?.report?.generated_at ?? r.last_report_at, block: b };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  return { generatedAt: new Date().toISOString(), sample: false, servers };
 }
 
 export async function liveFleet(): Promise<FleetSnapshot> {
