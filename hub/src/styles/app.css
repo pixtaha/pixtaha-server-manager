@@ -98,6 +98,7 @@ button { font: inherit; }
 .pill--offline { background: var(--color-offline-soft); color: var(--color-offline); }
 .pill--healthy { background: var(--color-healthy-soft); color: var(--color-healthy); }
 .pill--plain { background: transparent; height: auto; padding-inline: 0; }
+.pill > svg { flex: none; }
 
 /* ---------- placeholder pages ---------- */
 .soon { border: 1px dashed var(--color-border-strong); border-radius: var(--radius-card); padding: 48px 24px; text-align: center; color: var(--color-text-muted); }

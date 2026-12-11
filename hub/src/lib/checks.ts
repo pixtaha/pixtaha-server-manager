@@ -22,6 +22,10 @@ export const CHECKS: Record<string, AlertCheck> = {
   "n8n.telegram_webhook": { id: "n8n.telegram_webhook", name: "Telegram webhook mismatch", summary: "Registered URL does not match" },
   "backups.age": { id: "backups.age", name: "Backups missing or old", summary: "No backup, or older than 48 hours" },
   "scripts.failed": { id: "scripts.failed", name: "Scheduled job failed", summary: "Last run did not succeed" },
+  "supabase.paused": { id: "supabase.paused", name: "Supabase project paused", summary: "A watched project is paused, its apps are down" },
+  "supabase.error": { id: "supabase.error", name: "Supabase project unreachable", summary: "Keep-alive cannot connect to the project" },
+  "supabase.backup": { id: "supabase.backup", name: "Supabase backup old", summary: "Newest project backup older than 48 hours" },
+  "supabase.keepalive": { id: "supabase.keepalive", name: "Supabase keep-alive stopped", summary: "Keep-alive has not run for over 13 hours" },
   "agent.heartbeat": { id: "agent.heartbeat", name: "Collector not reporting", summary: "No report from the collector" },
 };
 

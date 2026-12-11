@@ -52,6 +52,7 @@ Contract between the collector on each server, the n8n workflow "Server Manager"
 | `domains` | nginx / caddy sites | DNS, HTTPS, certificate days left, renewal |
 | `security` | always | SSH, firewall, public ports, failed logins, updates, reboot |
 | `backups` | backup folders or jobs found | last backup, age, size |
+| `supabase_projects` | the Supabase keep-alive status file exists (collector 1.3.0+) | `{checked_at, stale, projects:[{name, kind, state, status, pings_7d, api, last_backup_at, last_backup_mb, backup_status, backups}]}`; names and states only |
 
 `changes[]` item: `{type, entity, from, to, at}` with type one of `container_added`, `container_removed`, `image_changed`, `port_opened`, `port_closed`, `config_changed`, `reboot`.
 
@@ -77,6 +78,10 @@ Contract between the collector on each server, the n8n workflow "Server Manager"
 | `n8n.dead_host_nodes` | warning | nodes calling a retired host |
 | `n8n.db_growth` | warning | SQLite > 1 GB or growth > 100 MB / 24h |
 | `backups.age` | warning / critical | last backup older than 48 h / 7 days |
+| `supabase.paused` | critical | a Supabase project the keep-alive watches is paused (also a real-time alert per project) |
+| `supabase.error` | warning | the keep-alive cannot reach a project (password, network, project removed) |
+| `supabase.backup` | warning / critical | a project's newest backup is older than 48 h / 7 days |
+| `supabase.keepalive` | warning | the keep-alive status file is older than 13 h |
 
 ## Example
 A full example payload with real server data is kept in the private Claude Project, not in this public repo.
@@ -89,3 +94,6 @@ Separate from the daily report: every 5-minute sample posts a heartbeat to `POST
 - **Live snapshot**: every 5 seconds to `public.sm_live(p_token, p)`: `{hostname, collector, cpu, ram, ram_mb, ram_total_mb, swap_mb, disk, disk_gb, disk_total_gb, load1, cores, boot_at, running, total, containers:[{n, s}]}`. Names and numbers only. The reply `{ok, recheck}` tells the collector to start a refresh report.
 - Both calls use the Supabase anon key as `apikey` and the report token as `p_token`; the database stores only the token's sha256.
 - `blocks.security.public_ports[].restricted_to`: number of allowed sources when the DOCKER-USER chain drops every other source. Such database ports are not flagged.
+
+## Supabase keep-alive (collector 1.3.0+)
+On a server that runs the Supabase keep-alive script, the collector reads its status file (default `/opt/supabase-backups/status.json`, override with `PIXTAHA_SUPABASE_STATUS`): `{schema:1, checked_at, projects:[{name, kind, status, pings, api, last_backup_at, last_backup_mb, backups}]}`. The script writes it; the collector only reads it. Values are allowlisted and unknown fields dropped, so nothing else from the file can reach the payload. The file never holds connection strings, passwords or keys; those stay in the script's own `.env` files.

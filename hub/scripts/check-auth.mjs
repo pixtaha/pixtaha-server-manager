@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const HUB_DIR = fileURLToPath(new URL("..", import.meta.url));
 const NEXT_BIN = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
-const PAGES = ["/", "/alerts", "/add", "/reports", "/reports/r-1", "/servers/demo-host"];
+const PAGES = ["/", "/alerts", "/supabase", "/add", "/reports", "/reports/r-1", "/servers/demo-host"];
 const PUBLIC = ["/login", "/manifest.webmanifest", "/sw.js", "/icons/icon-192.png", "/offline.html"];
 // Router state of a client that already shows "/" inside the (app) layout. With it, Next renders
 // only the target page segment and skips the shared layout: the classic layout-only-auth gap.
