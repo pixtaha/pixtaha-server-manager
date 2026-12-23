@@ -8,3 +8,6 @@ next-env.d.ts
 !.env.example
 test-results/
 playwright-report/
+tests/e2e/.totp.txt
+tests/e2e/.auth.json
+tests/e2e/.state.json

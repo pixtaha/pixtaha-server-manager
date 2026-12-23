@@ -8,4 +8,5 @@ export default async function globalTeardown() {
   await pm?.sb.close();
   rmSync(STATE, { force: true });
   rmSync(new URL("./.auth.json", import.meta.url), { force: true });
+  rmSync(new URL("./.totp.txt", import.meta.url), { force: true });
 }
