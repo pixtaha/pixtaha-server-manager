@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, Copy, Loader } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Copy, Loader, PencilLine } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { StatusIcon, StatusPill } from "@/components/StatusPill";
@@ -253,7 +253,11 @@ export function AddServerView({
               </div>
             ) : (
               <div className="waiting" role="status" aria-live="polite">
-                <span className={ready && !sample ? "waiting-spin" : "waiting-idle"} aria-hidden><Loader size={20} strokeWidth={1.75} /></span>
+                {ready && !sample ? (
+                  <span className="waiting-spin" aria-hidden><Loader size={20} strokeWidth={1.75} /></span>
+                ) : (
+                  <span className="waiting-idle" aria-hidden><PencilLine size={20} strokeWidth={1.75} /></span>
+                )}
                 <div className="waiting-text">
                   <span className="cell-strong">{!ready ? "Fill in step 1 first" : sample ? "Nothing to wait for in sample mode" : failed ? "Cannot reach the hub right now" : "Waiting for the first report…"}</span>
                   <span className="muted add-when">

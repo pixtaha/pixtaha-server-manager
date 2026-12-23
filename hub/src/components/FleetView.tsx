@@ -204,7 +204,7 @@ export function FleetView({ fleet, loading = false }: { fleet: FleetSnapshot; lo
         {loading ? [1, 2, 3].map((k) => <div key={k} className="card"><div className="skel" style={{ height: 14, width: "50%" }} /><div className="skel" style={{ height: 10, width: "70%" }} /></div>) : null}
         {empty ? <div className="card"><Empty /></div> : null}
         {!loading && rows.map((s) => (
-          <Link key={s.hostname} href={`/servers/${s.hostname}`} className="card" style={{ opacity: s.status === "offline" ? 0.72 : 1 }}>
+          <Link key={s.hostname} href={`/servers/${s.hostname}`} className={`card${s.status === "offline" ? " card--off" : ""}`}>
             <div className="card-top">
               <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
                 <span dir="ltr" className="host" style={{ fontSize: 16 }}>{s.hostname}</span>
