@@ -645,6 +645,7 @@ p.field-error { margin: 0; font-size: 13px; }
   .al-check { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; margin: -10px; }
   .al-check input { width: 22px; height: 22px; }
   .al-group, .al-host, .link-btn { min-height: 44px; display: inline-flex; align-items: center; }
+  .al-server { align-items: center; }
   .tab { height: 44px; }
   .icon-btn { width: 44px; height: 44px; }
   .crumbs a { min-height: 44px; display: inline-flex; align-items: center; }
@@ -654,7 +655,11 @@ p.field-error { margin: 0; font-size: 13px; }
 }
 
 /* ---------- live connection notice (Fleet, Server detail) ---------- */
-.live-lost { display: inline-flex; align-items: center; gap: 6px; color: var(--color-warning); font-weight: 500; }
+.live-lost { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--color-warning); font-weight: 500; white-space: normal; line-height: 1.45; }
+.live-lost > svg { flex: none; margin-block-start: 3px; }
+/* a long status note (issue titles come from the servers) stays inside its column */
+.cell-status { min-width: 0; }
+.cell-status .note { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- reports list ---------- */
 .rep-row { display: grid; grid-template-columns: minmax(0, 1.6fr) 130px minmax(0, 1fr) 70px 20px; gap: 16px; align-items: center; padding: 12px 20px; text-decoration: none; color: inherit; transition: background var(--dur) var(--ease-out); }
@@ -678,3 +683,6 @@ p.field-error { margin: 0; font-size: 13px; }
   .rep-go { grid-area: go; align-self: center; }
 }
 .attn-title, .attn-text, .al-detail, .al-name { overflow-wrap: anywhere; }
+
+/* error screen: quiet countdown to the next automatic retry */
+.state-auto { margin: 0; font-size: 13px; color: var(--color-text-subtle); }

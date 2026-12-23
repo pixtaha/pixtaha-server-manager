@@ -53,7 +53,9 @@ Sign-in and setup, Fleet, Server detail (live numbers, Accept, Re-check), Daily 
    up to 250 ms delay, and fonts are discovered late.
 6. Live poll failures are silent on Fleet (numbers freeze with no hint).
 7. Mobile: 21 tap targets under 32 px on Alerts, 12 on Reports; report cards waste a row on a
-   duplicate "Open" button; the desktop sidebar scrolls away on long pages.
+   duplicate "Open" button. (An earlier note here said the desktop sidebar scrolls away: that was a
+   full-page screenshot artifact, the sidebar is sticky. Same for the blank fleet table in the first
+   desktop screenshot.)
 8. Reports list has a hard limit of 300 and no paging (4 servers already send ~290 refresh reports a
    day; verify what `sm_reports` returns).
 9. Arabic text (client names, n8n workflow names) falls back to a system font; the Latin-only Plex

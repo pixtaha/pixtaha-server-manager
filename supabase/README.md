@@ -15,6 +15,7 @@ Runs on the self-hosted Supabase. Migrations are plain SQL, additive, and safe t
 | `public.sm_fleet()` / `public.sm_server(hostname)` | read API for the hub (service_role only), incl. `last_heartbeat_at`, `live` (0007) |
 | `public.sm_live(token, snapshot)` / `public.sm_push_report(token, payload)` | collector 1.2.0 live channel (anon role, token checked against its sha256 in `server_manager.settings`): snapshot every 5 s, refresh report every 5 min (0007) |
 | `public.sm_live_fleet()` / `public.sm_live_server(hostname)` / `public.sm_recheck(hostname)` | small read API the hub polls every 5 s, and "Re-check now" (service_role only) |
+| `public.sm_issue_ack(items, ack, by)` / `public.sm_alerts()` | hub Alerts: save Acknowledge / undo for a list of issues; all issues of every server in one call (0009, service_role only) |
 | `server_manager.live_points` | one point per server per minute, kept 48 h (charts) |
 
 Access: RLS is on with no policies, so `anon` and `authenticated` see nothing. n8n uses the role `server_manager_writer`, which can only execute `ingest_report`. The hub calls the two RPC functions server-side with the service role key, so the PostgREST config does not change.

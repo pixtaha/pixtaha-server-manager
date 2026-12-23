@@ -111,7 +111,7 @@ export function FleetView({ fleet, loading = false }: { fleet: FleetSnapshot; lo
           <h1 className="page-title">Fleet</h1>
           <span className="page-meta">
             {fleet.sample ? `${cairoStamp(fleet.generatedAt)} · sample data` : failed ? (
-              <span className="live-lost" role="status"><StatusIcon status="warning" size={13} />Live updates paused: cannot reach the hub. Showing {cairoStamp(fleet.generatedAt)}. Retrying every 5 s.</span>
+              <span className="live-lost" role="status"><StatusIcon status="warning" size={13} />Live updates paused: the hub is unreachable. Numbers are from {cairoStamp(fleet.generatedAt)}. Retrying every 5 s.</span>
             ) : anyLive ? (
               <><span key={lastLive} className="heartbeat-dot heartbeat-dot--live" aria-hidden style={{ display: "inline-block", marginInlineEnd: 6 }} />Live · updates every 5 s</>
             ) : `${cairoStamp(fleet.generatedAt)} · updates when servers report`}

@@ -8,8 +8,10 @@ import { useRouter } from "next/navigation";
 /**
  * Shown when a page could not be rendered (most often: the dashboard database did not answer).
  * Says what happened, what is not affected, and what to do next. "Try again" re-renders the route;
- * it also retries on its own when the browser comes back online.
+ * it also retries on its own every 20 seconds and when the browser comes back online.
  */
+const RETRY_EVERY_MS = 20_000;
+
 function subscribeOnline(cb: () => void): () => void {
   window.addEventListener("online", cb);
   window.addEventListener("offline", cb);
@@ -29,6 +31,15 @@ export function ErrorState({ error, reset, home = true }: { error: Error & { dig
       router.refresh();
       reset();
     });
+
+  // A database outage ends on its own: try again every 20 seconds while this screen is open.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!document.hidden && navigator.onLine) retry();
+    }, RETRY_EVERY_MS);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     console.error("hub page error:", error.digest ?? error.message);
@@ -53,6 +64,7 @@ export function ErrorState({ error, reset, home = true }: { error: Error & { dig
         </button>
         {home ? <Link href="/" className="px-btn px-btn--ghost">Back to Fleet</Link> : null}
       </div>
+      {offline ? null : <p className="state-auto">Retrying on its own every 20 seconds.</p>}
       {error.digest ? <p className="state-ref">If it keeps failing, search the Vercel logs for <span dir="ltr" className="mono">{error.digest}</span></p> : null}
     </div>
   );
