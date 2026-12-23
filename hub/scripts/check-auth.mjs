@@ -107,6 +107,7 @@ async function apisClosed(tag, base) {
   check((await get(base, "/api/live?host=demo-host")).status === 401, `${tag} GET /api/live?host= is 401`);
   check((await post(base, "/api/live?host=demo-host", {})).status === 401, `${tag} POST /api/live (re-check) is 401`);
   check((await post(base, "/api/issues", { host: "demo-host", key: "k", accept: true })).status === 401, `${tag} POST /api/issues (accept) is 401`);
+  check((await post(base, "/api/alerts", { items: [{ host: "demo-host", key: "k" }], ack: true })).status === 401, `${tag} POST /api/alerts (acknowledge) is 401`);
 }
 
 async function rscRequests(base) {

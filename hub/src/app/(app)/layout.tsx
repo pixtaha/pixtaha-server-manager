@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { requireViewer } from "@/lib/auth/server";
-import { getAlerts } from "@/lib/data";
+import { getOpenAlertIds } from "@/lib/data";
 
 /**
  * Dashboard pages: sidebar on desktop, app bar + menu sheet on mobile.
@@ -12,8 +12,8 @@ import { getAlerts } from "@/lib/data";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const s = await requireViewer();
   const account = s ? { email: s.email } : null;
-  const { alerts } = await getAlerts();
-  const openAlertIds = alerts.filter((a) => a.state === "open").map((a) => a.id);
+  // Badge only: one cached fleet read, shared with the page below it (no per-server calls).
+  const openAlertIds = await getOpenAlertIds();
   return (
     <AppShell openAlertIds={openAlertIds} account={account}>
       {children}

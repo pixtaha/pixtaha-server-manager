@@ -9,6 +9,7 @@
 # Usage (as root):
 #   curl -fsSL https://raw.githubusercontent.com/pixtaha/pixtaha-server-manager/<ref>/collector/install.sh -o /tmp/pixtaha-install.sh
 #   bash /tmp/pixtaha-install.sh --ref <ref> --client "Client name" --env production --webhook https://<n8n-host>/webhook/server-daily-report
+#   Optional: --hostname <name> sets the name the server reports as (lowercase letters, digits, dashes).
 #   Live dashboard (1.2.0+): add --live-url https://<supabase-host> ; the Supabase anon key is asked for
 #   without echo (or kept from the existing config).
 # The token is asked for interactively and is never echoed or passed as an argument.
@@ -19,6 +20,7 @@ CLIENT=""
 ENVIRONMENT=""
 WEBHOOK=""
 LIVE_URL=""
+HOSTNAME_OVERRIDE=""
 RESET_TOKEN=0
 RESET_LIVE_KEY=0
 REPO_RAW="https://raw.githubusercontent.com/pixtaha/pixtaha-server-manager"
@@ -39,9 +41,10 @@ while [ $# -gt 0 ]; do
     --env) ENVIRONMENT="$2"; shift 2 ;;
     --webhook) WEBHOOK="$2"; shift 2 ;;
     --live-url) LIVE_URL="$2"; shift 2 ;;
+    --hostname) HOSTNAME_OVERRIDE="$2"; shift 2 ;;
     --reset-token) RESET_TOKEN=1; shift ;;
     --reset-live-key) RESET_LIVE_KEY=1; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -72,6 +75,10 @@ ask() {
 case "$ENVIRONMENT" in production|demo|dev) ;; *) die "env must be production, demo or dev" ;; esac
 case "$WEBHOOK" in https://*) ;; *) die "webhook URL must start with https://" ;; esac
 [ -n "$CLIENT" ] || die "client name is required"
+# optional: the name this server reports as (the hub "Add server" page sets it); default = the host's own name
+if [ -n "$HOSTNAME_OVERRIDE" ]; then
+  printf '%s' "$HOSTNAME_OVERRIDE" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' || die "--hostname: lowercase letters, digits and dashes only"
+fi
 
 if [ -z "$TOKEN" ] || [ "$RESET_TOKEN" -eq 1 ]; then
   read -r -s -p "Report token: " TOKEN </dev/tty
@@ -114,7 +121,9 @@ umask 077
     echo "PIXTAHA_LIVE_URL=$LIVE_URL"
     echo "PIXTAHA_LIVE_KEY=$LIVE_KEY"
   fi
+  [ -n "$HOSTNAME_OVERRIDE" ] && echo "PIXTAHA_HOSTNAME=$HOSTNAME_OVERRIDE"
   for k in PIXTAHA_PUBLIC_IP PIXTAHA_EXTRA_IPS PIXTAHA_BACKUP_DIRS PIXTAHA_BACKUP_IGNORE PIXTAHA_DASHBOARD_URL PIXTAHA_HOSTNAME PIXTAHA_ALERT_URL PIXTAHA_ALERT_DOMAINS PIXTAHA_LIVE_INTERVAL; do
+    [ "$k" = PIXTAHA_HOSTNAME ] && [ -n "$HOSTNAME_OVERRIDE" ] && continue
     v="$(old "$k")"
     [ -n "$v" ] && echo "$k=$v"
   done

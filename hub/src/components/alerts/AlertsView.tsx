@@ -37,6 +37,8 @@ export function AlertsView({ data }: { data: AlertsSnapshot }) {
   const [tab, setTab] = useState<AlertState>("open");
   const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const ref = data.generatedAt;
 
   // Effective state: client-side acknowledgements move open alerts to "acknowledged".
@@ -92,6 +94,23 @@ export function AlertsView({ data }: { data: AlertsSnapshot }) {
   const switchTab = (t: AlertState) => {
     setTab(t);
     setSel(new Set());
+    setNotice(null);
+  };
+
+  /** Acknowledge the selection. The selection is kept when saving fails, so nothing has to be redone. */
+  const ackSelected = async () => {
+    const ids = selectedIds;
+    setBusy(true);
+    setNotice(null);
+    const r = await acknowledge(ids);
+    setBusy(false);
+    if (r.ok) {
+      const n = ids.filter((id) => !id.endsWith("|agent.heartbeat")).length;
+      setSel(new Set());
+      setNotice({ tone: "ok", text: `${plural(n, "alert")} acknowledged${r.saved === "session" ? " for this session (sample data is not saved)" : ""}.` });
+    } else {
+      setNotice({ tone: "error", text: r.message });
+    }
   };
 
   const stateLabel = (a: AlertItem): { text: string; color: string } => {
@@ -127,29 +146,30 @@ export function AlertsView({ data }: { data: AlertsSnapshot }) {
         <div className="selbar" role="region" aria-label="Bulk actions">
           <span className="selbar-n">{rows.filter((r) => sel.has(r.key)).length} selected</span>
           <span className="selbar-sp" />
-          <button
-            type="button"
-            className="px-btn px-btn--primary px-btn--sm"
-            onClick={() => {
-              acknowledge(selectedIds);
-              setSel(new Set());
-            }}
-          >
-            <Check size={16} strokeWidth={2} aria-hidden /> Acknowledge
+          <button type="button" className="px-btn px-btn--primary px-btn--sm" onClick={ackSelected} disabled={busy} aria-busy={busy}>
+            <Check size={16} strokeWidth={2} aria-hidden /> {busy ? "Saving…" : "Acknowledge"}
           </button>
-          <button
-            type="button"
-            className="px-btn px-btn--secondary px-btn--sm"
-            onClick={() => {
-              mute(selectedIds, 60);
-              setSel(new Set());
-            }}
-          >
-            <Clock size={16} strokeWidth={2} aria-hidden /> Mute 1h
-          </button>
+          {data.sample ? (
+            <button
+              type="button"
+              className="px-btn px-btn--secondary px-btn--sm"
+              onClick={() => {
+                mute(selectedIds, 60);
+                setSel(new Set());
+              }}
+            >
+              <Clock size={16} strokeWidth={2} aria-hidden /> Mute 1h
+            </button>
+          ) : null}
           <button type="button" className="px-btn px-btn--ghost px-btn--sm" onClick={() => setSel(new Set())}>
             Clear
           </button>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <div className={`notice notice--${notice.tone}`} role={notice.tone === "error" ? "alert" : "status"}>
+          <StatusPill status={notice.tone === "error" ? "critical" : "healthy"} size="sm" variant="plain" label={notice.text} />
         </div>
       ) : null}
 
@@ -249,7 +269,7 @@ export function AlertsView({ data }: { data: AlertsSnapshot }) {
         })}
       </div>
 
-      {data.sample ? <span className="foot-note">Sample data · fictional alerts. Acknowledge and mute are kept in this browser tab until the backend is connected.</span> : null}
+      {data.sample ? <span className="foot-note">Sample data · fictional alerts. Acknowledge and mute last for this browser session only: sample mode has no database.</span> : null}
     </div>
   );
 }

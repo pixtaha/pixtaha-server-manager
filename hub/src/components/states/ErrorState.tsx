@@ -1,0 +1,59 @@
+"use client";
+
+import { RotateCw, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+
+/**
+ * Shown when a page could not be rendered (most often: the dashboard database did not answer).
+ * Says what happened, what is not affected, and what to do next. "Try again" re-renders the route;
+ * it also retries on its own when the browser comes back online.
+ */
+export function ErrorState({ error, reset, home = true }: { error: Error & { digest?: string }; reset: () => void; home?: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [offline, setOffline] = useState(false);
+
+  const retry = () =>
+    start(() => {
+      router.refresh();
+      reset();
+    });
+
+  useEffect(() => {
+    console.error("hub page error:", error.digest ?? error.message);
+    setOffline(!navigator.onLine);
+    const on = () => {
+      setOffline(false);
+      retry();
+    };
+    const off = () => setOffline(true);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
+
+  return (
+    <div className="state" role="alert">
+      <div className="state-icon state-icon--warn"><TriangleAlert size={22} strokeWidth={1.75} aria-hidden /></div>
+      <h1 className="state-title">{offline ? "You are offline" : "This page could not load"}</h1>
+      <p className="state-text">
+        {offline
+          ? "The hub needs a connection to read your fleet. It will retry on its own when you are back online."
+          : "The hub could not read the dashboard database. That usually means the database host is restarting or unreachable. Your servers keep running and Telegram alerts are sent separately."}
+      </p>
+      <div className="state-actions">
+        <button type="button" className="px-btn px-btn--primary" onClick={retry} disabled={pending} aria-busy={pending}>
+          <RotateCw size={18} strokeWidth={1.75} aria-hidden className={pending ? "spin" : undefined} /> {pending ? "Trying…" : "Try again"}
+        </button>
+        {home ? <Link href="/" className="px-btn px-btn--ghost">Back to Fleet</Link> : null}
+      </div>
+      {error.digest ? <p className="state-ref">If it keeps failing, search the Vercel logs for <span dir="ltr" className="mono">{error.digest}</span></p> : null}
+    </div>
+  );
+}

@@ -591,3 +591,37 @@ a.chip[aria-current="page"] { border-color: var(--color-text-subtle); background
   .bar-fill, .chart-svg path, .card { transition: none; }
   .card:hover { transform: none; }
 }
+
+/* ================================================================== */
+/* States: error, not found, loading, inline notice (upgrade/major)    */
+/* ================================================================== */
+.state { margin-block: 8vh; margin-inline: auto; max-width: 460px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.state-icon { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--color-border-strong); display: grid; place-items: center; color: var(--color-text-muted); }
+.state-icon--warn { color: var(--color-warning); border-color: var(--color-warning-soft); background: var(--color-warning-soft); }
+.state-title { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 420; letter-spacing: -0.015em; }
+.state-text { margin: 0; color: var(--color-text-muted); line-height: 1.6; }
+.state-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-block-start: 6px; }
+.state-ref { margin: 0; font-size: 12px; color: var(--color-text-subtle); overflow-wrap: anywhere; }
+.lone { min-height: 100dvh; padding: 24px 20px; display: flex; flex-direction: column; font-size: 14px; }
+
+.skel-head { display: flex; flex-direction: column; gap: 10px; }
+.skel-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.skel-card, .skel-list { border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
+.skel-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.skel-row { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.skel-row + .skel-row { border-block-start: 1px solid var(--color-border); }
+@media (max-width: 900px) { .skel-kpis { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+
+.notice { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: var(--radius-input); border: 1px solid var(--color-border); background: var(--color-surface); font-size: 13px; line-height: 1.5; }
+.notice .pill { white-space: normal; line-height: 1.5; align-items: flex-start; font-weight: 500; }
+.notice .pill > svg { margin-block-start: 3px; }
+.notice--error { border-color: var(--color-critical-soft); background: var(--color-critical-soft); }
+
+/* Add server: the full command is always visible (wraps), the copy action sits under it */
+.cmd--block { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
+.cmd--block .cmd-code { white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; line-height: 1.7; user-select: all; border-radius: 6px; }
+.cmd--block .cmd-actions { justify-content: flex-end; }
+.waiting-idle { display: flex; color: var(--color-text-subtle); }
+.add-when { font-size: 13px; }
+p.field-error { margin: 0; font-size: 13px; }

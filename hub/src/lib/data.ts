@@ -1,7 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import { requireViewer, viewer } from "./auth/server";
-import { liveAccept, liveAlerts, liveConfigured, liveFleet, liveNowFleet, liveNowServer, liveRecheck, liveReport, liveReports, liveServer, liveSupabase } from "./live";
+import { liveAccept, liveAcknowledge, liveAlerts, liveConfigured, liveFleet, liveNowFleet, liveNowServer, liveOpenAlertIds, liveRecheck, liveReport, liveReports, liveServer, liveSupabase } from "./live";
 import { SAMPLE_ALERTS, SAMPLE_DETAILS, SAMPLE_FLEET, SAMPLE_SUPABASE } from "./sample-data";
 import type { AlertsSnapshot, FleetSnapshot, LiveState, ReportListItem, ServerDetail, SupabaseSnapshot } from "./types";
 
@@ -57,6 +57,25 @@ export async function getAlerts(): Promise<AlertsSnapshot> {
   await requireViewer();
   await connection();
   return liveConfigured() ? liveAlerts() : SAMPLE_ALERTS;
+}
+
+/** Ids of open alerts for the navigation badge. One cached fleet read in live mode, no per-server calls. */
+export async function getOpenAlertIds(): Promise<string[]> {
+  await requireViewer();
+  await connection();
+  if (liveConfigured()) return liveOpenAlertIds();
+  return SAMPLE_ALERTS.alerts.filter((a) => a.state === "open").map((a) => a.id);
+}
+
+/**
+ * Save "Acknowledge" (or undo) for a list of issues. Returns the number saved, `"sample"` when there
+ * is no database (sample mode keeps it in the browser), or `"not-migrated"` until 0009 is applied.
+ */
+export async function acknowledgeAlerts(items: { hostname: string; key: string }[], ack: boolean, by: string | null): Promise<number | "sample" | "not-migrated"> {
+  await assertViewer();
+  if (!liveConfigured()) return "sample";
+  const n = await liveAcknowledge(items, ack, by);
+  return n === null ? "not-migrated" : n;
 }
 
 /** Supabase projects watched by the keep-alive script on each server (collector 1.3.0+). */

@@ -4,93 +4,109 @@ import { ArrowRight, Check, ChevronDown, Copy, Loader } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { StatusIcon, StatusPill } from "@/components/StatusPill";
-import type { Env } from "@/lib/types";
+import { useLivePoll } from "@/components/live/useLivePoll";
+import { clientError as clientErr, installCommand, nameError as nameErr, type InstallConfig } from "@/lib/install";
+import type { Env, LiveState } from "@/lib/types";
 
 /*
- * Add server, ported from docs/design/dashboard-app.dc.html (pg.add).
- * No backend yet: the token is a fake value generated in the browser and clearly marked as sample.
+ * Add server (layout from docs/design/dashboard-app.dc.html, pg.add).
+ *
+ * Live: the page builds the real install command for the server (no secret in it: the installer asks
+ * for the report token on the server's terminal), then watches the fleet and switches to "Connected"
+ * the moment the new name sends its first report.
+ * Sample mode (no database): same form and command; "Connected" can only be previewed.
  */
 
-/** Placeholder installer URL. `.example` is reserved, so it can never point at a real host. */
-const INSTALL_URL = "https://get.pixtaha.example/agent";
-const TOKEN_TTL_MS = 30 * 60 * 1000;
 const NEW_CLIENT = "__new";
 const ENVS: Env[] = ["production", "demo", "dev"];
-/** Hostname-style: lowercase letters, digits and dashes; no dash at either end. */
-const NAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const SAMPLE_NAME = "souq-sahel-api";
+const DRAFT_KEY = "pm.add.draft";
 
-function sampleToken(): string {
-  const abc = "abcdefghijkmnpqrstuvwxyz23456789";
-  const bytes = new Uint8Array(20);
-  crypto.getRandomValues(bytes);
-  return `pmt_sample_${Array.from(bytes, (b) => abc[b % abc.length]).join("")}`;
-}
-
-const mask = (t: string) => `${t.slice(0, 11)}${"•".repeat(12)}${t.slice(-3)}`;
-const mmss = (ms: number) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-};
 const cairoClock = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+
+interface Draft { name: string; client: string; newClient: string; env: Env }
 
 export function AddServerView({
   clients,
   hostnames,
-  step,
+  install,
+  sample,
+  preview,
   previewName,
   now,
 }: {
   clients: string[];
   hostnames: string[];
-  step: "waiting" | "success";
+  install: InstallConfig;
+  /** No database: nothing can connect, the connected state is a preview. */
+  sample: boolean;
+  /** Sample mode only: show the connected state (`/add?step=success`). */
+  preview: boolean;
   previewName?: string;
   now: string;
 }) {
-  const ids = { name: useId(), nameHelp: useId(), client: useId(), newClient: useId(), env: useId() };
-  const [name, setName] = useState(step === "success" ? (previewName && NAME_RE.test(previewName) ? previewName : SAMPLE_NAME) : "");
+  const ids = { name: useId(), nameHelp: useId(), client: useId(), newClient: useId(), newClientHelp: useId(), env: useId() };
+  const [name, setName] = useState(preview ? (previewName && !nameErr(previewName, []) ? previewName : SAMPLE_NAME) : "");
   const [touched, setTouched] = useState(false);
   const [client, setClient] = useState(clients[0] ?? NEW_CLIENT);
   const [newClient, setNewClient] = useState("");
+  const [clientTouched, setClientTouched] = useState(false);
   const [env, setEnv] = useState<Env>("production");
+  const [copied, setCopied] = useState<"ok" | "blocked" | null>(null);
 
-  // The token is created after mount, so server and client HTML match (no random value during SSR).
-  const [token, setToken] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<number | null>(null);
-  const [clock, setClock] = useState<number>(() => Date.parse(now));
-  const [revealed, setRevealed] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const newToken = () => {
-    setToken(sampleToken());
-    setExpiresAt(Date.now() + TOKEN_TTL_MS);
-    setClock(Date.now());
-    setRevealed(false);
-  };
+  // What was typed survives a reload or a trip to another page (this browser tab only).
   useEffect(() => {
-    newToken();
-    const t = setInterval(() => setClock(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  const nameError = !name ? "Enter a server name." : !NAME_RE.test(name) ? "Use lowercase letters, digits and dashes only." : hostnames.includes(name) && step !== "success" ? "A server with this name is already in the fleet." : null;
-  const clientName = client === NEW_CLIENT ? newClient.trim() : client;
-  const ready = !nameError && !!clientName;
-  const left = expiresAt == null ? TOKEN_TTL_MS : expiresAt - clock;
-  const expired = expiresAt != null && left <= 0;
-  const enabled = ready && !!token && !expired;
-
-  const command = (t: string) => `curl -fsSL ${INSTALL_URL} | sudo sh -s -- --token ${t}`;
-  const copy = async () => {
-    if (!token) return;
+    if (preview) return;
     try {
-      await navigator.clipboard.writeText(command(token));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null") as Partial<Draft> | null;
+      if (!d) return;
+      if (typeof d.name === "string") setName(d.name);
+      if (typeof d.client === "string" && (d.client === NEW_CLIENT || clients.includes(d.client))) setClient(d.client);
+      if (typeof d.newClient === "string") setNewClient(d.newClient);
+      if (d.env && ENVS.includes(d.env)) setEnv(d.env);
     } catch {
-      // Clipboard blocked: reveal the token so it can be selected by hand.
-      setRevealed(true);
+      // storage blocked or unreadable: start empty
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (preview) return;
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name, client, newClient, env } satisfies Draft));
+    } catch {
+      // ignore
+    }
+  }, [preview, name, client, newClient, env]);
+
+  const clientName = client === NEW_CLIENT ? newClient.trim() : client;
+  const nameError = nameErr(name, preview ? [] : hostnames);
+  const clientError = client === NEW_CLIENT ? clientErr(newClient) : null;
+  const ready = !nameError && !clientError && !!clientName;
+  const command = ready ? installCommand(install, { name, client: clientName, env }) : null;
+
+  // Live: watch the fleet for the new name (every 5 s, only while the form is complete).
+  const { data: live, failed } = useLivePoll<LiveState[]>(!sample && ready ? "/api/live" : null, [], Date.parse(now));
+  const arrived = live.find((l) => l.hostname === name) ?? null;
+  const connected = preview || Boolean(arrived);
+  const connectedAt = arrived?.live_at ?? arrived?.last_report_at ?? now;
+  useEffect(() => {
+    if (!arrived) return;
+    try {
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+  }, [arrived]);
+
+  const copy = async () => {
+    if (!command) return;
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied("ok");
+      setTimeout(() => setCopied(null), 1600);
+    } catch {
+      setCopied("blocked"); // the command is fully visible and selectable below
     }
   };
 
@@ -117,16 +133,18 @@ export function AddServerView({
               autoComplete="off"
               spellCheck={false}
               autoCapitalize="none"
+              inputMode="url"
+              disabled={connected}
               aria-invalid={touched && !!nameError}
               aria-describedby={ids.nameHelp}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, "-"))}
               onBlur={() => setTouched(true)}
             />
             <span id={ids.nameHelp} className="field-help">
               {touched && nameError ? (
                 <span className="field-error"><StatusIcon status="critical" size={13} />{nameError}</span>
               ) : (
-                "Lowercase, as it should appear in reports."
+                "Lowercase, as it should appear in reports and alerts."
               )}
             </span>
           </div>
@@ -134,7 +152,7 @@ export function AddServerView({
           <div className="field">
             <label htmlFor={ids.client} className="field-label">Client</label>
             <span className="field-select">
-              <select id={ids.client} className="field-input" value={client} onChange={(e) => setClient(e.target.value)}>
+              <select id={ids.client} className="field-input" value={client} disabled={connected} onChange={(e) => setClient(e.target.value)}>
                 {clients.map((c) => <option key={c} value={c}>{c}</option>)}
                 <option value={NEW_CLIENT}>+ New client</option>
               </select>
@@ -144,11 +162,27 @@ export function AddServerView({
           {client === NEW_CLIENT ? (
             <div className="field">
               <label htmlFor={ids.newClient} className="field-label">New client name</label>
-              <input id={ids.newClient} className="field-input" value={newClient} placeholder="Client name" autoComplete="off" onChange={(e) => setNewClient(e.target.value)} />
+              <input
+                id={ids.newClient}
+                className="field-input"
+                dir="auto"
+                value={newClient}
+                placeholder="Client name"
+                autoComplete="off"
+                maxLength={63}
+                disabled={connected}
+                aria-invalid={clientTouched && !!clientError}
+                aria-describedby={ids.newClientHelp}
+                onChange={(e) => setNewClient(e.target.value)}
+                onBlur={() => setClientTouched(true)}
+              />
+              <span id={ids.newClientHelp} className="field-help">
+                {clientTouched && clientError ? <span className="field-error"><StatusIcon status="critical" size={13} />{clientError}</span> : "As it should appear in reports. Arabic is fine."}
+              </span>
             </div>
           ) : null}
 
-          <fieldset className="field seg-field">
+          <fieldset className="field seg-field" disabled={connected}>
             <legend className="field-label">Environment</legend>
             <div className="seg">
               {ENVS.map((e) => (
@@ -164,74 +198,78 @@ export function AddServerView({
         {/* ---------- 2 · install ---------- */}
         <section className="add-card" aria-labelledby="add-install">
           <h2 id="add-install" className="px-eyebrow add-step">2 · Install the agent</h2>
-          <p className="add-p">Run this once on the server as a sudo user. The token works once and expires in 30 minutes.</p>
+          <p className="add-p">
+            Run this once on the server as a sudo user. It asks for the <strong className="ink">report token</strong>
+            {install.liveUrl ? <> and the <strong className="ink">live key</strong></> : null} without showing {install.liveUrl ? "them" : "it"}: paste {install.liveUrl ? "them" : "it"} from your password manager.
+            {install.webhook ? null : " It also asks for the report webhook URL."}
+          </p>
 
-          <div className={`cmd${enabled ? "" : " cmd--off"}`} dir="ltr">
-            <code className="cmd-code" aria-label="Install command">
-              curl -fsSL {INSTALL_URL} | sudo sh -s -- --token {token ? (revealed ? token : mask(token)) : "pmt_sample_…"}
+          <div className={`cmd cmd--block${command ? "" : " cmd--off"}`} dir="ltr">
+            <code className="cmd-code" aria-label="Install command" tabIndex={command ? 0 : -1}>
+              {command ?? "Enter a server name and client to build the command."}
             </code>
             <div className="cmd-actions">
-              <button type="button" className="cmd-reveal" onClick={() => setRevealed((r) => !r)} disabled={!token} aria-pressed={revealed}>
-                {revealed ? "Hide" : "Reveal"}
-              </button>
-              <button type="button" className="px-btn px-btn--secondary px-btn--sm" onClick={copy} disabled={!enabled}>
-                {copied ? <Check size={16} strokeWidth={2} aria-hidden /> : <Copy size={16} strokeWidth={1.75} aria-hidden />}
-                {copied ? "Copied" : "Copy"}
+              <button type="button" className={`px-btn ${connected ? "px-btn--secondary" : "px-btn--primary"} px-btn--sm`} onClick={copy} disabled={!command}>
+                {copied === "ok" ? <Check size={16} strokeWidth={2} aria-hidden /> : <Copy size={16} strokeWidth={1.75} aria-hidden />}
+                {copied === "ok" ? "Copied" : "Copy command"}
               </button>
             </div>
           </div>
-          <span className="sr-only" aria-live="polite">{copied ? "Install command copied" : ""}</span>
+          <span className="sr-only" aria-live="polite">{copied === "ok" ? "Install command copied" : ""}</span>
+          {copied === "blocked" ? (
+            <p className="field-error" role="alert"><StatusIcon status="warning" size={13} />The browser blocked the clipboard. Select the command above and copy it by hand.</p>
+          ) : null}
 
           <div className="cmd-meta">
-            {expired ? (
-              <span className="cmd-expired">
-                <StatusIcon status="warning" size={13} /> Token expired.{" "}
-                <button type="button" className="link-btn" onClick={newToken}>New token</button>
-              </span>
-            ) : (
-              <span>Token expires in <strong dir="ltr" className="ink">{mmss(left)}</strong></span>
-            )}
-            <span>Ubuntu 20.04+ · Debian 11+ · Docker optional</span>
+            <span>Pinned to <span dir="ltr" className="mono ink">{install.ref.slice(0, 12)}</span></span>
+            <span>Needs systemd, curl, Python 3.8+ · Docker optional</span>
           </div>
 
-          <p className="sample-note">
-            <span className="sample-tag">Sample</span>
-            No backend yet: this token is generated in your browser and does not work on a server.
-            {!ready && step !== "success" ? " Enter a server name and client to enable Copy." : null}
-          </p>
+          {sample ? (
+            <p className="sample-note">
+              <span className="sample-tag">Sample</span>
+              No database is connected, so a server cannot report to this hub. The command is the real one and works against a live hub.
+            </p>
+          ) : null}
 
           <div className="add-status">
-            {step === "success" ? (
+            {connected ? (
               <div className="connected" role="status">
                 <div className="connected-top">
                   <StatusPill status="healthy" label="Connected" />
-                  <span className="muted nowrap" style={{ fontSize: 13 }}>First heartbeat <span dir="ltr">{cairoClock(now)}</span></span>
+                  <span className="muted nowrap add-when">First report <span dir="ltr">{cairoClock(connectedAt)}</span></span>
                 </div>
                 <span className="connected-text">
-                  <span dir="ltr" className="cell-strong">{name}</span> is reporting. Found 6 containers, 1 Supabase, 2 domains. First daily report: tomorrow 09:00.
+                  <span dir="ltr" className="cell-strong">{name}</span> is reporting. Its first full report is on the server page now; the daily email starts tomorrow at 09:00 Cairo.
                 </span>
                 <div className="connected-actions">
-                  {hostnames.includes(name) ? (
+                  {arrived || hostnames.includes(name) ? (
                     <Link href={`/servers/${name}`} className="px-btn px-btn--primary">Open server <ArrowRight size={18} strokeWidth={1.75} aria-hidden className="px-flip-rtl" /></Link>
                   ) : (
                     <Link href="/" className="px-btn px-btn--primary">Open Fleet <ArrowRight size={18} strokeWidth={1.75} aria-hidden className="px-flip-rtl" /></Link>
                   )}
-                  <Link href="/add" className="px-btn px-btn--ghost">Add another</Link>
+                  <a href="/add" className="px-btn px-btn--ghost">Add another</a>
                 </div>
               </div>
             ) : (
               <div className="waiting" role="status" aria-live="polite">
-                <span className="waiting-spin" aria-hidden><Loader size={20} strokeWidth={1.75} /></span>
+                <span className={ready && !sample ? "waiting-spin" : "waiting-idle"} aria-hidden><Loader size={20} strokeWidth={1.75} /></span>
                 <div className="waiting-text">
-                  <span className="cell-strong">Waiting for first heartbeat…</span>
-                  <span className="muted" style={{ fontSize: 13 }}>This page updates on its own when the agent connects.</span>
+                  <span className="cell-strong">{!ready ? "Fill in step 1 first" : sample ? "Nothing to wait for in sample mode" : failed ? "Cannot reach the hub right now" : "Waiting for the first report…"}</span>
+                  <span className="muted add-when">
+                    {!ready
+                      ? "The command appears as soon as the name and client are valid."
+                      : sample
+                        ? "With a database connected, this turns to Connected when the server reports."
+                        : failed
+                          ? "Still trying every 5 seconds. The install on the server is not affected."
+                          : "Checking every 5 seconds. The last part of the command sends the first report, usually within a minute."}
+                  </span>
                 </div>
               </div>
             )}
           </div>
-          {step !== "success" ? (
-            <Link href="/add?step=success" className="preview-link">Preview the connected state</Link>
-          ) : null}
+          {sample && !preview ? <Link href="/add?step=success" className="preview-link">Preview the connected state</Link> : null}
         </section>
       </div>
     </div>

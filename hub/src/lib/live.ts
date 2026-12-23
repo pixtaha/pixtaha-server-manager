@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { CHECKS, checkFor } from "./checks";
 import type { AlertItem, AlertsSnapshot, Env, FleetSnapshot, SupabaseBlock, SupabaseSnapshot, LiveSnapshot, LiveState, ReportListItem, ServerDetail, ServerSummary, Severity, Status } from "./types";
 
@@ -28,6 +29,8 @@ interface FleetRow {
   open_issues: number;
   /** Keys of accepted issues (migration 0008). */
   accepted?: string[];
+  /** Keys of acknowledged, unresolved issues (migration 0009). */
+  acknowledged?: string[];
   payload: Payload | null;
 }
 
@@ -65,9 +68,26 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
     body: JSON.stringify(args),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Supabase ${fn} failed: HTTP ${res.status}`);
+  if (!res.ok) throw new RpcError(fn, res.status);
   return (await res.json()) as T;
 }
+
+/** A failed RPC. `missing` = the function is not in the database yet (a migration is not applied). */
+export class RpcError extends Error {
+  constructor(public readonly fn: string, public readonly status: number) {
+    super(`Supabase ${fn} failed: HTTP ${status}`);
+    this.name = "RpcError";
+  }
+  get missing(): boolean {
+    return this.status === 404;
+  }
+}
+
+/**
+ * One sm_fleet call per request, however many layouts and pages need it (React cache is scoped to
+ * the request). The app layout, Fleet, Add server and Supabase all read the same rows.
+ */
+const fleetRows = cache((): Promise<FleetRow[]> => rpc<FleetRow[]>("sm_fleet"));
 
 function toStatus(sev: Severity | null | undefined): Status {
   if (sev === "critical" || sev === "warning" || sev === "offline") return sev;
@@ -208,7 +228,7 @@ function summarize(row: FleetRow, now: number): ServerSummary {
 
 /** Supabase keep-alive blocks from every server's newest report (servers without one are skipped). */
 export async function liveSupabase(): Promise<SupabaseSnapshot> {
-  const rows = await rpc<FleetRow[]>("sm_fleet");
+  const rows = await fleetRows();
   const servers = rows
     .map((r) => {
       const b = (r.payload?.blocks as { supabase_projects?: SupabaseBlock } | undefined)?.supabase_projects;
@@ -221,7 +241,7 @@ export async function liveSupabase(): Promise<SupabaseSnapshot> {
 
 export async function liveFleet(): Promise<FleetSnapshot> {
   const now = Date.now();
-  const rows = await rpc<FleetRow[]>("sm_fleet");
+  const rows = await fleetRows();
   return { generatedAt: new Date(now).toISOString(), sample: false, servers: rows.map((r) => summarize(r, now)) };
 }
 
@@ -305,14 +325,57 @@ export async function liveReport(id: string): Promise<{ item: ReportListItem; de
   };
 }
 
+/**
+ * Ids of the alerts that count as open for the navigation badge, from the fleet rows alone (no
+ * per-server call): attention items that are neither accepted nor acknowledged, plus offline servers.
+ * Ids match liveAlerts(): `<hostname>|<issue key>`.
+ */
+export async function liveOpenAlertIds(): Promise<string[]> {
+  const rows = await fleetRows();
+  const now = Date.now();
+  const ids: string[] = [];
+  for (const r of rows) {
+    if (hubStatus(r, now) === "offline") ids.push(`${r.hostname}|agent.heartbeat`);
+    const skip = new Set([...(r.accepted ?? []), ...(r.acknowledged ?? [])]);
+    for (const a of (r.payload?.attention ?? []) as unknown as Record<string, unknown>[]) {
+      const sev = String(a.severity ?? "warning");
+      if ((sev === "critical" || sev === "warning") && !skip.has(issueKey(a))) ids.push(`${r.hostname}|${issueKey(a)}`);
+    }
+  }
+  return ids;
+}
+
+/** Issues of every server: one RPC with migration 0009, else one sm_server call per server. */
+async function allIssues(fleet: FleetRow[]): Promise<Map<string, IssueRow[]>> {
+  try {
+    const rows = await rpc<{ hostname: string; issues: IssueRow[] }[]>("sm_alerts");
+    return new Map(rows.map((r) => [r.hostname, r.issues ?? []] as const));
+  } catch (e) {
+    if (!(e instanceof RpcError && e.missing)) throw e;
+    const servers = await Promise.all(fleet.map((f) => rpc<ServerRow | null>("sm_server", { p_hostname: f.hostname })));
+    return new Map(servers.filter((s): s is ServerRow => s !== null).map((s) => [s.hostname, s.issues ?? []] as const));
+  }
+}
+
+/** Hub "Acknowledge" / undo for one or more issues. `null` = migration 0009 is not applied yet. */
+export async function liveAcknowledge(items: { hostname: string; key: string }[], ack: boolean, by: string | null): Promise<number | null> {
+  try {
+    const r = await rpc<{ updated: number } | null>("sm_issue_ack", { p_items: items, p_ack: ack, p_by: by });
+    return r?.updated ?? 0;
+  } catch (e) {
+    if (e instanceof RpcError && e.missing) return null;
+    throw e;
+  }
+}
+
 export async function liveAlerts(): Promise<AlertsSnapshot> {
-  const fleet = await rpc<FleetRow[]>("sm_fleet");
-  const servers = await Promise.all(fleet.map((f) => rpc<ServerRow | null>("sm_server", { p_hostname: f.hostname })));
+  const fleet = await fleetRows();
+  const issues = await allIssues(fleet);
   const now = Date.now();
   const alerts: AlertItem[] = [];
   const checks = { ...CHECKS };
-  for (const s of servers) {
-    if (!s) continue;
+  for (const f of fleet) {
+    const s = { ...f, issues: issues.get(f.hostname) ?? [] };
     if (hubStatus(s, now) === "offline") {
       alerts.push({
         id: `${s.hostname}|agent.heartbeat`, check_id: "agent.heartbeat", severity: "offline", hostname: s.hostname,
