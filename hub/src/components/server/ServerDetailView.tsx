@@ -116,7 +116,7 @@ export function ServerDetailView({ d, now, asReport }: { d: ServerDetail; now: s
             <StatusPill status={status} />
           </div>
           <div className="health-meta">
-            <span>{s.client}</span>
+            <span className="bidi">{s.client}</span>
             <span className="env env--lg">{s.env}</span>
             {s.public_ip ? <span dir="ltr" className="mono health-ip">{s.public_ip}</span> : null}
             <span aria-hidden>·</span>
@@ -215,9 +215,9 @@ function Attention({ a, n, host }: { a: AttentionItem; n: number; host: string |
   return (
     <li className={`attn-item${a.accepted ? " attn-item--accepted" : ""}`}>
       <span className="attn-n mono" aria-hidden>{String(n).padStart(2, "0")}</span>
-      <span className="attn-title">{a.title}</span>
+      <span className="attn-title bidi">{a.title}</span>
       {a.accepted ? <span className="pill pill--plain pill--sm attn-accepted-pill"><StatusIcon status="healthy" size={12} /> Accepted</span> : <StatusPill status={sevStatus(a.severity)} size="sm" />}
-      {a.impact ? <span className="attn-text muted">{a.impact}</span> : null}
+      {a.impact ? <span className="attn-text muted bidi">{a.impact}</span> : null}
       {a.action && !a.accepted ? (
         <span className="attn-text">
           <span className="subtle">Do:</span> {a.action}

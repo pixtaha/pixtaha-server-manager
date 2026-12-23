@@ -2,7 +2,7 @@
 
 import { RotateCw, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 /**
@@ -10,10 +10,19 @@ import { useRouter } from "next/navigation";
  * Says what happened, what is not affected, and what to do next. "Try again" re-renders the route;
  * it also retries on its own when the browser comes back online.
  */
+function subscribeOnline(cb: () => void): () => void {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
 export function ErrorState({ error, reset, home = true }: { error: Error & { digest?: string }; reset: () => void; home?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [offline, setOffline] = useState(false);
+  const offline = useSyncExternalStore(subscribeOnline, () => !navigator.onLine, () => false);
 
   const retry = () =>
     start(() => {
@@ -23,18 +32,9 @@ export function ErrorState({ error, reset, home = true }: { error: Error & { dig
 
   useEffect(() => {
     console.error("hub page error:", error.digest ?? error.message);
-    setOffline(!navigator.onLine);
-    const on = () => {
-      setOffline(false);
-      retry();
-    };
-    const off = () => setOffline(true);
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-    };
+    // back online: try again without waiting for a tap
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error]);
 

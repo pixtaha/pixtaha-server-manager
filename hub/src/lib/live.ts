@@ -304,8 +304,8 @@ export async function liveRecheck(hostname: string): Promise<boolean> {
   return Boolean(r && r.requested_at);
 }
 
-export async function liveReports(limit = 300): Promise<ReportListItem[]> {
-  const rows = await rpc<(Omit<ReportListItem, "status"> & { status: Severity })[]>("sm_reports", { p_limit: limit });
+export async function liveReports(limit = 120, hostname?: string): Promise<ReportListItem[]> {
+  const rows = await rpc<(Omit<ReportListItem, "status"> & { status: Severity })[]>("sm_reports", { p_limit: limit, ...(hostname ? { p_hostname: hostname } : {}) });
   return rows.map((r) => ({ ...r, status: toStatus(r.status) }));
 }
 

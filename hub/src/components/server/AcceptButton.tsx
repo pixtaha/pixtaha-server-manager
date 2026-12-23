@@ -37,9 +37,12 @@ export function AcceptButton({ host, issueKey, accepted }: { host: string; issue
 
   if (accepted) {
     return (
-      <button type="button" className="attn-act" onClick={() => send(false)} disabled={busy}>
-        <Undo2 size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Undoing…" : "Undo accept"}
-      </button>
+      <>
+        <button type="button" className="attn-act" onClick={() => send(false)} disabled={busy}>
+          <Undo2 size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Undoing…" : "Undo accept"}
+        </button>
+        {error ? <span className="attn-accept-err" role="alert">Not undone: the hub could not reach the database. Try again.</span> : null}
+      </>
     );
   }
   if (!open) {
@@ -68,7 +71,7 @@ export function AcceptButton({ host, issueKey, accepted }: { host: string; issue
       />
       <button type="submit" className="px-btn px-btn--primary attn-accept-btn" disabled={busy}>{busy ? "Saving…" : "Accept risk"}</button>
       <button type="button" className="px-btn px-btn--secondary attn-accept-btn" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
-      {error ? <span className="attn-accept-err" role="alert">Could not save. Try again.</span> : null}
+      {error ? <span className="attn-accept-err" role="alert">Not saved: the hub could not reach the database. Your note is kept, try again.</span> : null}
     </form>
   );
 }

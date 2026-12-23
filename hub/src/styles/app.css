@@ -306,7 +306,7 @@ button { font: inherit; }
   .only-mobile { display: block; }
   .health-host { font-size: 30px; }
   .health-meta { font-size: 13px; gap: 8px; }
-  .health-side .px-btn { height: var(--control-h-sm); padding-inline: 14px; font-size: 14px; }
+  .health-side .px-btn { height: var(--control-h); padding-inline: 14px; font-size: 14px; }
   .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi { padding: 14px 16px; }
   .kpi-value { font-size: 22px; }
@@ -582,7 +582,8 @@ a.chip[aria-current="page"] { border-color: var(--color-text-subtle); background
 .stack > :nth-child(5), .row--body:nth-child(6), .cards > :nth-child(5) { animation-delay: 200ms; }
 .stack > :nth-child(n+6), .row--body:nth-child(n+7), .cards > :nth-child(n+6) { animation-delay: 250ms; }
 
-@keyframes pm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* Transform only: content is painted from the first frame (the old opacity-0 start pushed LCP past 2.5 s). */
+@keyframes pm-rise { from { transform: translateY(8px); } to { transform: none; } }
 @keyframes pm-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes pm-ripple { from { transform: scale(1); opacity: .55; } to { transform: scale(3.2); opacity: 0; } }
 
@@ -614,8 +615,9 @@ a.chip[aria-current="page"] { border-color: var(--color-text-subtle); background
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 
 .notice { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: var(--radius-input); border: 1px solid var(--color-border); background: var(--color-surface); font-size: 13px; line-height: 1.5; }
-.notice .pill { white-space: normal; line-height: 1.5; align-items: flex-start; font-weight: 500; }
-.notice .pill > svg { margin-block-start: 3px; }
+.notice-icon { flex: none; display: flex; margin-block-start: 3px; }
+.notice-icon--ok { color: var(--color-healthy); }
+.notice-icon--error { color: var(--color-critical); }
 .notice--error { border-color: var(--color-critical-soft); background: var(--color-critical-soft); }
 
 /* Add server: the full command is always visible (wraps), the copy action sits under it */
@@ -625,3 +627,52 @@ a.chip[aria-current="page"] { border-color: var(--color-text-subtle); background
 .waiting-idle { display: flex; color: var(--color-text-subtle); }
 .add-when { font-size: 13px; }
 p.field-error { margin: 0; font-size: 13px; }
+
+/* ================================================================== */
+/* Text from the servers (client names, workflow names, issue titles)  */
+/* may be Arabic inside an English UI: each block picks its own        */
+/* direction from its first strong character.                          */
+/* ================================================================== */
+.bidi { unicode-bidi: plaintext; }
+:lang(ar), .bidi { letter-spacing: 0; }
+
+/* ================================================================== */
+/* Touch: every control is at least 44 px tall on coarse pointers      */
+/* ================================================================== */
+@media (pointer: coarse), (max-width: 900px) {
+  .al-check { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; margin: -10px; }
+  .al-check input { width: 22px; height: 22px; }
+  .al-group, .al-host, .link-btn { min-height: 44px; display: inline-flex; align-items: center; }
+  .tab { height: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .crumbs a { min-height: 44px; display: inline-flex; align-items: center; }
+  .nav-item { height: 48px; }
+  .px-btn--sm, .attn-act, .attn-accept-btn, .pw-toggle, .chip { min-height: 44px; }
+  .seg-opt, .seg-opt span { min-height: 44px; }
+}
+
+/* ---------- live connection notice (Fleet, Server detail) ---------- */
+.live-lost { display: inline-flex; align-items: center; gap: 6px; color: var(--color-warning); font-weight: 500; }
+
+/* ---------- reports list ---------- */
+.rep-row { display: grid; grid-template-columns: minmax(0, 1.6fr) 130px minmax(0, 1fr) 70px 20px; gap: 16px; align-items: center; padding: 12px 20px; text-decoration: none; color: inherit; transition: background var(--dur) var(--ease-out); }
+.rep-row + .rep-row, .rep-head + .rep-row { border-block-start: 1px solid var(--color-border); }
+.rep-row:hover { background: var(--color-surface-sunken); }
+.rep-head { display: grid; grid-template-columns: minmax(0, 1.6fr) 130px minmax(0, 1fr) 70px 20px; gap: 16px; padding: 10px 20px; font-size: 12px; color: var(--color-text-subtle); }
+.rep-server { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rep-sub { font-size: 12px; color: var(--color-text-subtle); display: flex; gap: 6px; align-items: center; min-width: 0; }
+.rep-issues { font-size: 13px; }
+.rep-go { color: var(--color-text-subtle); display: flex; }
+.sev-critical { color: var(--color-critical); }
+.sev-warning { color: var(--color-warning); }
+.more-row { display: flex; justify-content: center; }
+@media (max-width: 900px) {
+  .rep-head { display: none; }
+  .rep-row { grid-template-columns: minmax(0, 1fr) auto 20px; grid-template-areas: "server status go" "issues time go"; gap: 6px 12px; padding: 14px 16px; min-height: 64px; }
+  .rep-server { grid-area: server; }
+  .rep-status { grid-area: status; justify-self: end; }
+  .rep-issues { grid-area: issues; }
+  .rep-time { grid-area: time; justify-self: end; }
+  .rep-go { grid-area: go; align-self: center; }
+}
+.attn-title, .attn-text, .al-detail, .al-name { overflow-wrap: anywhere; }

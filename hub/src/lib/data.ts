@@ -85,12 +85,22 @@ export async function getSupabase(): Promise<SupabaseSnapshot> {
   return liveConfigured() ? liveSupabase() : SAMPLE_SUPABASE;
 }
 
-/** Every stored report, newest first. Sample mode lists the fictional servers' latest reports. */
-export async function getReports(): Promise<{ sample: boolean; items: ReportListItem[] }> {
+/**
+ * Stored daily reports, newest first: at most `limit`, optionally for one server (filtered in the
+ * database). `hosts` lists every server for the filter chips (from the cached fleet read).
+ * Sample mode lists the fictional servers' latest reports.
+ */
+export async function getReports(opts: { limit?: number; hostname?: string } = {}): Promise<{ sample: boolean; items: ReportListItem[]; hosts: string[] }> {
   await requireViewer();
   await connection();
-  if (liveConfigured()) return { sample: false, items: await liveReports() };
-  return { sample: true, items: Object.values(SAMPLE_DETAILS).map(sampleItem).sort((a, b) => b.generated_at.localeCompare(a.generated_at)) };
+  const limit = Math.min(1000, Math.max(1, opts.limit ?? 120));
+  if (liveConfigured()) {
+    const [items, fleet] = await Promise.all([liveReports(limit, opts.hostname), liveFleet()]);
+    return { sample: false, items, hosts: fleet.servers.map((s) => s.hostname).sort() };
+  }
+  const all = Object.values(SAMPLE_DETAILS).map(sampleItem).sort((a, b) => b.generated_at.localeCompare(a.generated_at));
+  const items = (opts.hostname ? all.filter((r) => r.hostname === opts.hostname) : all).slice(0, limit);
+  return { sample: true, items, hosts: all.map((r) => r.hostname).sort() };
 }
 
 export async function getReport(id: string): Promise<{ item: ReportListItem; detail: ServerDetail } | null> {

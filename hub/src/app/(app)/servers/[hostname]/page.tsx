@@ -14,5 +14,6 @@ export default async function ServerPage({ params }: Props) {
   const { hostname } = await params;
   const detail = await getServer(hostname);
   if (!detail) notFound();
-  return <ServerDetailView d={detail} now={new Date().toISOString()} />;
+  // Sample data is dated in the past: its own report time is "now", so ages read as they would live.
+  return <ServerDetailView d={detail} now={detail.sample ? detail.report.generated_at : new Date().toISOString()} />;
 }

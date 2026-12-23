@@ -3,7 +3,7 @@
 import { Check, Clock } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
-import { StatusPill } from "@/components/StatusPill";
+import { StatusIcon, StatusPill } from "@/components/StatusPill";
 import { cairoWhen } from "@/lib/format";
 import type { AlertItem, AlertsSnapshot, AlertState, Status } from "@/lib/types";
 import { useAlertsState } from "./AlertsState";
@@ -169,7 +169,8 @@ export function AlertsView({ data }: { data: AlertsSnapshot }) {
 
       {notice ? (
         <div className={`notice notice--${notice.tone}`} role={notice.tone === "error" ? "alert" : "status"}>
-          <StatusPill status={notice.tone === "error" ? "critical" : "healthy"} size="sm" variant="plain" label={notice.text} />
+          <span className={`notice-icon notice-icon--${notice.tone}`}><StatusIcon status={notice.tone === "error" ? "critical" : "healthy"} size={14} /></span>
+          <span>{notice.text}</span>
         </div>
       ) : null}
 
@@ -225,7 +226,7 @@ export function AlertsView({ data }: { data: AlertsSnapshot }) {
                 </span>
                 <span className="al-check-name" role="cell">
                   <span className="al-name">{r.name}</span>
-                  <span className="al-detail">{r.detail}</span>
+                  <span className="al-detail bidi">{r.detail}</span>
                 </span>
                 <span className="al-server" role="cell">
                   {group ? (
@@ -253,7 +254,7 @@ export function AlertsView({ data }: { data: AlertsSnapshot }) {
                       <div key={a.id} className="al-row al-row--child" role="row">
                         <span className="al-sel" role="cell" />
                         <span className="al-sev" role="cell" />
-                        <span className="al-check-name muted" role="cell">{a.detail}</span>
+                        <span className="al-check-name muted bidi" role="cell">{a.detail}</span>
                         <span className="al-server" role="cell">
                           <Link dir="ltr" href={`/servers/${a.hostname}`} className="al-host">{a.hostname}</Link>
                         </span>

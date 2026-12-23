@@ -75,6 +75,18 @@ export async function startDevSupabase({ port = 0, skip = [], seed = "sample" } 
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(obj));
     };
+    // test controls (dev only): outage, delay, a server's first report, RPC call log
+    const ctl = /^\/__dev\/([a-z]+)$/.exec(req.url ?? "");
+    if (ctl) {
+      const v = JSON.parse(body || "{}");
+      if (ctl[1] === "down") down = Boolean(v.down);
+      else if (ctl[1] === "delay") delayMs = Number(v.ms) || 0;
+      else if (ctl[1] === "ingest") await db.query("select server_manager.ingest_report($1::jsonb)", [JSON.stringify(v)]);
+      else if (ctl[1] === "reset") calls.length = 0;
+      else if (ctl[1] === "exec") await db.exec(v.sql);
+      else if (ctl[1] === "sql") return send(200, (await db.query(v.sql, v.params ?? [])).rows);
+      return send(200, { ok: true, calls });
+    }
     if (down) return send(503, { message: "database unavailable (dev switch)" });
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
     if (req.method !== "POST" || !m) return send(404, { message: "not found" });

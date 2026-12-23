@@ -8,7 +8,7 @@ import { AnimatedNumber } from "@/components/live/AnimatedNumber";
 import { isFresh, useLivePoll } from "@/components/live/useLivePoll";
 import { ago, cairoStamp } from "@/lib/format";
 import { STATUS_LABEL, STATUS_ORDER, type FleetSnapshot, type LiveState, type ServerSummary, type Status } from "@/lib/types";
-import { StatusPill } from "./StatusPill";
+import { StatusIcon, StatusPill } from "./StatusPill";
 
 const STATUSES: Status[] = ["critical", "warning", "offline", "healthy"];
 
@@ -50,7 +50,7 @@ export function FleetView({ fleet, loading = false }: { fleet: FleetSnapshot; lo
   const router = useRouter();
 
   // live layer: numbers every 5 s; the page re-renders when a newer report lands or a server goes on/offline
-  const { data: live, now } = useLivePoll<LiveState[]>(fleet.sample ? null : "/api/live", [], Date.parse(fleet.generatedAt));
+  const { data: live, now, failed } = useLivePoll<LiveState[]>(fleet.sample ? null : "/api/live", [], Date.parse(fleet.generatedAt));
   const byHost = useMemo(() => new Map(live.map((l) => [l.hostname, l])), [live]);
   const asked = useRef(0);
   useEffect(() => {
@@ -110,12 +110,15 @@ export function FleetView({ fleet, loading = false }: { fleet: FleetSnapshot; lo
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <h1 className="page-title">Fleet</h1>
           <span className="page-meta">
-            {fleet.sample ? `${cairoStamp(fleet.generatedAt)} · sample data` : anyLive ? (
+            {fleet.sample ? `${cairoStamp(fleet.generatedAt)} · sample data` : failed ? (
+              <span className="live-lost" role="status"><StatusIcon status="warning" size={13} />Live updates paused: cannot reach the hub. Showing {cairoStamp(fleet.generatedAt)}. Retrying every 5 s.</span>
+            ) : anyLive ? (
               <><span key={lastLive} className="heartbeat-dot heartbeat-dot--live" aria-hidden style={{ display: "inline-block", marginInlineEnd: 6 }} />Live · updates every 5 s</>
             ) : `${cairoStamp(fleet.generatedAt)} · updates when servers report`}
           </span>
         </div>
-        <Link href="/add" className="px-btn px-btn--primary">
+        {/* Reading the fleet is the job of this screen; adding a server is primary only when there is none. */}
+        <Link href="/add" className={`px-btn ${fleet.servers.length ? "px-btn--secondary" : "px-btn--primary"}`}>
           <Plus size={18} strokeWidth={1.75} aria-hidden /> Add server
         </Link>
       </div>
@@ -173,11 +176,11 @@ export function FleetView({ fleet, loading = false }: { fleet: FleetSnapshot; lo
           <Link key={s.hostname} href={`/servers/${s.hostname}`} className={`row row--body${s.status === "offline" ? " row--off" : ""}`} role="row">
             <div className="cell-name">
               <span dir="ltr" className="host">{s.hostname}</span>
-              <span className="meta-line"><span className="env">{s.env}</span><span className="muted ellipsis" style={{ fontSize: 13 }}>{s.client}</span></span>
+              <span className="meta-line"><span className="env">{s.env}</span><span className="muted ellipsis bidi" style={{ fontSize: 13 }}>{s.client}</span></span>
             </div>
             <div className="cell-status">
               <StatusPill status={s.status} size="sm" />
-              {s.note ? <span className="note" style={{ color: noteColor(s.status) }}>{s.note}</span> : null}
+              {s.note ? <span className="note bidi" style={{ color: noteColor(s.status) }}>{s.note}</span> : null}
             </div>
             <div dir="ltr" className="bars">
               {bars(s).map((b) => (
@@ -205,11 +208,11 @@ export function FleetView({ fleet, loading = false }: { fleet: FleetSnapshot; lo
             <div className="card-top">
               <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
                 <span dir="ltr" className="host" style={{ fontSize: 16 }}>{s.hostname}</span>
-                <span className="meta-line muted" style={{ fontSize: 13 }}><span className="ellipsis">{s.client}</span><span className="env">{s.env}</span></span>
+                <span className="meta-line muted" style={{ fontSize: 13 }}><span className="ellipsis bidi">{s.client}</span><span className="env">{s.env}</span></span>
               </div>
               <StatusPill status={s.status} size="sm" />
             </div>
-            {s.note ? <span style={{ fontSize: 13, color: noteColor(s.status) }}>{s.note}</span> : null}
+            {s.note ? <span className="bidi" style={{ fontSize: 13, color: noteColor(s.status) }}>{s.note}</span> : null}
             <div dir="ltr" className="card-bars">
               {bars(s).map((b) => (
                 <div key={b.k}>
